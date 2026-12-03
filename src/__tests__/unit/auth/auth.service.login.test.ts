@@ -17,6 +17,8 @@ import { getRefreshTokenExpiry } from "../../../utils/token-expiry";
 
 import { createRefreshToken } from "../../../repositories/refresh-token.repository";
 
+import { issueRegistrationOtpForUnverifiedUser } from "../../../services/email-otp.service";
+
 jest.mock("bcrypt");
 
 jest.mock("../../../repositories/user.repository", () => ({
@@ -46,6 +48,11 @@ jest.mock(
         createRefreshToken: jest.fn()
     })
 );
+
+jest.mock("../../../services/email-otp.service", () => ({
+    issueRegistrationOtpForUnverifiedUser: jest.fn(),
+    invalidateRegistrationOtps: jest.fn()
+}));
 
 const mockedValidateLoginRequest =
     validateLoginRequest as jest.MockedFunction<
@@ -83,6 +90,11 @@ const mockedGetRefreshTokenExpiry =
 const mockedCreateRefreshToken =
     createRefreshToken as jest.MockedFunction<
         typeof createRefreshToken
+    >;
+
+const mockedIssueRegistrationOtp =
+    issueRegistrationOtpForUnverifiedUser as jest.MockedFunction<
+        typeof issueRegistrationOtpForUnverifiedUser
     >;
 
 describe("loginUser", () => {
@@ -248,7 +260,7 @@ describe("loginUser", () => {
         ).not.toHaveBeenCalled();
     });
 
-    it("should reject login when user account is inactive", async () => {
+    it("should issue a fresh registration OTP for a valid unverified account", async () => {
         const data = {
             email: "test@example.com",
             password: "Password@123"
@@ -261,7 +273,8 @@ describe("loginUser", () => {
             password_hash: "hashed-password",
             first_name: "Test",
             last_name: "User",
-            status: "INACTIVE"
+            status: "INACTIVE",
+            email_verified: false
         };
 
         mockedValidateLoginRequest.mockReturnValue([]);
@@ -270,15 +283,37 @@ describe("loginUser", () => {
             inactiveUser
         ] as any);
 
-        await expect(
-            loginUser(data)
-        ).rejects.toThrow(
-            "User account is not active"
-        );
+        mockedBcryptCompare.mockResolvedValue(true);
 
-        expect(
-            mockedBcryptCompare
-        ).not.toHaveBeenCalled();
+        mockedIssueRegistrationOtp.mockResolvedValue({
+            email: "test@example.com",
+            purpose: "REGISTRATION",
+            expiresInSeconds: 300,
+            resendAfterSeconds: 60,
+            verificationRequired: true
+        });
+
+        const result = await loginUser(data);
+
+        expect(result).toEqual({
+            email: "test@example.com",
+            purpose: "REGISTRATION",
+            expiresInSeconds: 300,
+            resendAfterSeconds: 60,
+            verificationRequired: true
+        });
+
+        expect(mockedBcryptCompare)
+            .toHaveBeenCalledWith(
+                "Password@123",
+                "hashed-password"
+            );
+
+        expect(mockedIssueRegistrationOtp)
+            .toHaveBeenCalledWith(
+                "user-123",
+                "test@example.com"
+            );
 
         expect(
             mockedGenerateAccessToken
@@ -286,6 +321,37 @@ describe("loginUser", () => {
 
         expect(
             mockedCreateRefreshToken
+        ).not.toHaveBeenCalled();
+    });
+
+    it("should not issue an OTP when credentials are invalid for an unverified account", async () => {
+        const data = {
+            email: "test@example.com",
+            password: "WrongPassword@123"
+        };
+
+        mockedValidateLoginRequest.mockReturnValue([]);
+
+        mockedFindUserForLogin.mockResolvedValue([
+            {
+                id: "user-123",
+                email: "test@example.com",
+                password_hash: "hashed-password",
+                status: "INACTIVE",
+                email_verified: false
+            }
+        ] as any);
+
+        mockedBcryptCompare.mockResolvedValue(false);
+
+        await expect(
+            loginUser(data)
+        ).rejects.toThrow(
+            "Invalid email or password"
+        );
+
+        expect(
+            mockedIssueRegistrationOtp
         ).not.toHaveBeenCalled();
     });
 

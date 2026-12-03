@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 
 import { RegisterDto } from "../dtos/auth/register.dto";
 import { LoginDto } from "../dtos/auth/login.dto";
+import { UpdateProfileDto } from "../dtos/auth/update-profile.dto";
 
 import { AppError } from "../utils/app-error";
 
@@ -9,6 +10,7 @@ import {
     registerUser,
     loginUser,
     getCurrentUser as getCurrentUserService,
+    updateCurrentUser,
     refreshAccessToken,
     logoutUser
 } from "../services/auth.service";
@@ -64,6 +66,23 @@ export const getCurrentUser = asyncHandler(
         res.status(200).json({
             success: true,
             message: "User retrieved successfully",
+            data: user
+        });
+    }
+);
+
+export const updateProfile = asyncHandler(
+    async (req: Request, res: Response): Promise<void> => {
+        const data = req.body as UpdateProfileDto;
+
+        const user = await updateCurrentUser(
+            req.user!.userId,
+            data
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Profile updated successfully",
             data: user
         });
     }

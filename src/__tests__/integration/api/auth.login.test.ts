@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 
 import app from "../../../app";
 import pool from "../../../config/database";
+import { activateUser } from "../helpers/activate-user";
 
 describe("POST /api/v1/auth/login - integration", () => {
     const testUser = {
@@ -40,6 +41,8 @@ describe("POST /api/v1/auth/login - integration", () => {
             .expect(201);
 
         expect(registerResponse.body.success).toBe(true);
+
+        await activateUser(testUser.email);
 
         // Login through the real API
         const response = await request(app)

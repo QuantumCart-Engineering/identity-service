@@ -12,7 +12,8 @@ export const errorMiddleware = (
     if (error instanceof AppError) {
         res.status(error.statusCode).json({
             success: false,
-            message: error.message
+            message: error.message,
+            ...(error.code ? { code: error.code } : {})
         });
 
         return;

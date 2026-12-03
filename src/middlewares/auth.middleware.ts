@@ -37,3 +37,21 @@ export const authenticate = (
         next(new AppError("Invalid or expired token", 401));
     }
 };
+
+export const requireAdmin = (
+    req: Request,
+    _res: Response,
+    next: NextFunction
+): void => {
+    if (!req.user) {
+        next(new AppError("Authentication required", 401));
+        return;
+    }
+
+    if (req.user.role !== "ADMIN") {
+        next(new AppError("Insufficient permissions", 403));
+        return;
+    }
+
+    next();
+};

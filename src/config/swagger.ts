@@ -39,7 +39,6 @@ const swaggerDefinition = {
                 type: "object",
                 required: [
                     "email",
-                    "phone",
                     "password",
                     "firstName",
                     "lastName"
@@ -52,6 +51,7 @@ const swaggerDefinition = {
                     },
                     phone: {
                         type: "string",
+                        nullable: true,
                         example: "9876543210"
                     },
                     password: {
@@ -135,6 +135,7 @@ const swaggerDefinition = {
                     },
                     phone: {
                         type: "string",
+                        nullable: true,
                         example: "9876543210"
                     },
                     firstName: {
@@ -166,6 +167,29 @@ const swaggerDefinition = {
                         format: "date-time"
                     }
                 }
+            },
+
+            UpdateProfileRequest: {
+                type: "object",
+                minProperties: 1,
+                properties: {
+                    firstName: {
+                        type: "string",
+                        maxLength: 100,
+                        example: "John"
+                    },
+                    lastName: {
+                        type: "string",
+                        maxLength: 100,
+                        example: "Doe"
+                    },
+                    phone: {
+                        type: "string",
+                        nullable: true,
+                        example: "9876543210"
+                    }
+                },
+                additionalProperties: false
             },
 
             ErrorResponse: {

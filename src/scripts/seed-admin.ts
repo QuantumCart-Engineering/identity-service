@@ -71,8 +71,8 @@ const seedAdmin = async (): Promise<void> => {
 
     await pool.query(
         `INSERT INTO users
-            (id, email, phone, password_hash, first_name, last_name, role)
-         VALUES (?, ?, ?, ?, ?, ?, 'ADMIN')`,
+            (id, email, phone, password_hash, first_name, last_name, role, email_verified)
+         VALUES (?, ?, ?, ?, ?, ?, 'ADMIN', 1)`,
         [
             randomUUID(),
             email,

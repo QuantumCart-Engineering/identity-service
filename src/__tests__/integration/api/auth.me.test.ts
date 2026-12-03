@@ -3,11 +3,12 @@ import { randomUUID } from "crypto";
 
 import app from "../../../app";
 import pool from "../../../config/database";
+import { activateUser } from "../helpers/activate-user";
 
 describe("GET /api/v1/auth/me - integration", () => {
     const testUser = {
         email: `api-me-${randomUUID()}@example.com`,
-        phone: `5${Date.now().toString().slice(-9)}`,
+        phone: `9${Date.now().toString().slice(-9)}`,
         password: "Password@123",
         firstName: "Current",
         lastName: "User"
@@ -23,6 +24,8 @@ describe("GET /api/v1/auth/me - integration", () => {
             .expect(201);
 
         userId = registerResponse.body.data.id;
+
+        await activateUser(testUser.email);
 
         const loginResponse = await request(app)
             .post("/api/v1/auth/login")

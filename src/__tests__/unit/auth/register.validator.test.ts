@@ -57,10 +57,9 @@ describe("validateRegisterRequest", () => {
         expect(errors).toContain("Invalid email format");
     });
 
-    it("should return an error when phone is missing", () => {
+    it("should allow registration without a phone number", () => {
         const data = {
             email: "test@example.com",
-            phone: "",
             password: "Password@123",
             firstName: "Test",
             lastName: "User"
@@ -68,10 +67,10 @@ describe("validateRegisterRequest", () => {
 
         const errors = validateRegisterRequest(data);
 
-        expect(errors).toContain("Phone is required");
+        expect(errors).toEqual([]);
     });
 
-    it("should return an error when phone contains only whitespace", () => {
+    it("should allow an empty phone number", () => {
         const data = {
             email: "test@example.com",
             phone: "   ",
@@ -82,7 +81,7 @@ describe("validateRegisterRequest", () => {
 
         const errors = validateRegisterRequest(data);
 
-        expect(errors).toContain("Phone is required");
+        expect(errors).toEqual([]);
     });
 
     it("should return an error for invalid phone", () => {
@@ -97,7 +96,7 @@ describe("validateRegisterRequest", () => {
         const errors = validateRegisterRequest(data);
 
         expect(errors).toContain(
-            "Phone must contain exactly 10 digits"
+            "Phone must be a valid 10-digit Indian mobile number"
         );
     });
 
@@ -200,7 +199,6 @@ describe("validateRegisterRequest", () => {
 
         expect(errors).toEqual([
             "Email is required",
-            "Phone is required",
             "Password is required",
             "First name is required",
             "Last name is required"

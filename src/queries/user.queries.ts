@@ -1,5 +1,10 @@
 export const FIND_USER_BY_EMAIL = `
-    SELECT id
+    SELECT
+        id,
+        email,
+        phone,
+        status,
+        email_verified
     FROM users
     WHERE email = ?
     LIMIT 1
@@ -14,8 +19,32 @@ export const FIND_USER_BY_PHONE = `
 
 export const CREATE_USER = `
     INSERT INTO users
-    (id, email, phone, password_hash, first_name, last_name)
-    VALUES (?, ?, ?, ?, ?, ?)
+    (id, email, phone, password_hash, first_name, last_name, status, email_verified)
+    VALUES (?, ?, ?, ?, ?, ?, 'INACTIVE', 0)
+`;
+
+export const UPDATE_INACTIVE_REGISTRATION = `
+    UPDATE users
+    SET
+        phone = ?,
+        password_hash = ?,
+        first_name = ?,
+        last_name = ?,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+      AND email = ?
+      AND status = 'INACTIVE'
+      AND email_verified = 0
+`;
+
+export const UPDATE_USER_PROFILE = `
+    UPDATE users
+    SET
+        first_name = ?,
+        last_name = ?,
+        phone_verified = IF(phone <=> ?, phone_verified, 0),
+        phone = ?
+    WHERE id = ?
 `;
 
 export const FIND_USER_FOR_LOGIN = `

@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 
 import app from "../../../app";
 import pool from "../../../config/database";
+import { activateUser } from "../helpers/activate-user";
 
 describe(
     "Authentication rate limiting - integration",
@@ -65,6 +66,8 @@ describe(
                 expect(
                     registerResponse.body.success
                 ).toBe(true);
+
+                await activateUser(testUser.email);
 
                 // -------------------------------------------------
                 // Requests #2 - #20

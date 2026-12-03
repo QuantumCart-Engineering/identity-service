@@ -1,4 +1,8 @@
 import { RegisterDto } from "../../dtos/auth/register.dto";
+import {
+    INDIAN_MOBILE_REGEX,
+    normalizeMobile
+} from "../../utils/mobile";
 
 export const validateRegisterRequest = (
     data: RegisterDto
@@ -16,10 +20,18 @@ export const validateRegisterRequest = (
         }
     }
 
-    if (!data.phone?.trim()) {
-        errors.push("Phone is required");
-    } else if (!/^\d{10}$/.test(data.phone.trim())) {
-        errors.push("Phone must contain exactly 10 digits");
+    if (data.phone !== undefined && data.phone !== null) {
+        if (typeof data.phone !== "string") {
+            errors.push("Phone must be a string");
+        } else if (data.phone.trim() !== "") {
+            const phone = normalizeMobile(data.phone);
+
+            if (!INDIAN_MOBILE_REGEX.test(phone)) {
+                errors.push(
+                    "Phone must be a valid 10-digit Indian mobile number"
+                );
+            }
+        }
     }
 
     if (!data.password) {

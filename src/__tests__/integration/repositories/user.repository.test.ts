@@ -86,7 +86,7 @@ describe("user.repository - integration", () => {
             password_hash: testUser.passwordHash,
             first_name: testUser.firstName,
             last_name: testUser.lastName,
-            status: "ACTIVE",
+            status: "INACTIVE",
             email_verified: 0,
             phone_verified: 0
         });
@@ -105,7 +105,7 @@ describe("user.repository - integration", () => {
             phone: testUser.phone,
             first_name: testUser.firstName,
             last_name: testUser.lastName,
-            status: "ACTIVE",
+            status: "INACTIVE",
             email_verified: 0,
             phone_verified: 0
         });

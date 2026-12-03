@@ -4,14 +4,18 @@ import {
     register,
     login,
     getCurrentUser,
+    updateProfile,
     refresh,
     logout
 } from "../controllers/auth.controller";
 
 import { authenticate } from "../middlewares/auth.middleware";
 import { authRateLimiter } from "../middlewares/rate-limit.middleware";
+import emailOtpRoutes from "./email-otp.routes";
 
 const router = Router();
+
+router.use("/email-otp", emailOtpRoutes);
 
 /**
  * @openapi
@@ -143,6 +147,60 @@ router.get(
     "/me",
     authenticate,
     getCurrentUser
+);
+
+/**
+ * @openapi
+ * /api/v1/auth/me:
+ *   patch:
+ *     tags:
+ *       - Authentication
+ *     summary: Update current user
+ *     description: Updates the authenticated user's names or mobile number. Email changes require email OTP verification.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/UpdateProfileRequest'
+ *     responses:
+ *       200:
+ *         description: Profile updated successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 data:
+ *                   $ref: '#/components/schemas/User'
+ *       400:
+ *         description: Invalid profile data
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       401:
+ *         description: Authentication required
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       403:
+ *         description: User account is not active
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ */
+router.patch(
+    "/me",
+    authenticate,
+    updateProfile
 );
 
 /**

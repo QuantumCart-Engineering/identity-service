@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 
 import { RegisterDto } from "../dtos/auth/register.dto";
 import { LoginDto } from "../dtos/auth/login.dto";
+import { UpdateProfileDto } from "../dtos/auth/update-profile.dto";
 
 import {
     validateRegisterRequest
@@ -13,16 +14,32 @@ import {
 } from "../validators/auth/login.validator";
 
 import {
+    validateUpdateProfileRequest
+} from "../validators/auth/update-profile.validator";
+
+import {
     findUserByEmail,
     findUserByPhone,
     createUser,
     findUserForLogin,
-    findUserById
+    findUserById,
+    updateInactiveRegistration,
+    updateUserProfile
 } from "../repositories/user.repository";
+
+import {
+    invalidateRegistrationOtps,
+    issueRegistrationOtpForUnverifiedUser
+} from "./email-otp.service";
 
 import { AppError } from "../utils/app-error";
 
 import { generateAccessToken } from "../utils/jwt";
+
+import {
+    INDIAN_MOBILE_REGEX,
+    normalizeMobile
+} from "../utils/mobile";
 
 import {
     generateRefreshToken,
@@ -58,15 +75,32 @@ export const registerUser = async (
 
     // 2. Normalize user input
     const email = data.email.trim().toLowerCase();
-    const phone = data.phone.trim();
+    const rawPhone = data.phone?.trim() ?? "";
+    const phone = rawPhone
+        ? normalizeMobile(rawPhone)
+        : null;
     const firstName = data.firstName.trim();
     const lastName = data.lastName.trim();
+
+    if (phone && !INDIAN_MOBILE_REGEX.test(phone)) {
+        throw new AppError(
+            "Phone must be a valid 10-digit Indian mobile number",
+            400
+        );
+    }
 
     // 3. Check duplicate email
     const existingEmail =
         await findUserByEmail(email);
 
-    if (existingEmail.length > 0) {
+    const existingUser = existingEmail[0];
+
+    const pendingRegistration =
+        existingUser &&
+        existingUser.status === "INACTIVE" &&
+        !Boolean(existingUser.email_verified);
+
+    if (existingUser && !pendingRegistration) {
         throw new AppError(
             "Email is already registered",
             409
@@ -74,18 +108,26 @@ export const registerUser = async (
     }
 
     // 4. Check duplicate phone
-    const existingPhone =
-        await findUserByPhone(phone);
+    if (phone) {
+        const existingPhone =
+            await findUserByPhone(phone);
 
-    if (existingPhone.length > 0) {
-        throw new AppError(
-            "Phone is already registered",
-            409
-        );
+        const phoneOwnedByAnotherUser =
+            existingPhone.some(
+                (owner) =>
+                    owner.id !== existingUser?.id
+            );
+
+        if (phoneOwnedByAnotherUser) {
+            throw new AppError(
+                "Phone is already registered",
+                409
+            );
+        }
     }
 
     // 5. Generate user ID
-    const userId = randomUUID();
+    const userId = existingUser?.id ?? randomUUID();
 
     // 6. Hash password
     const passwordHash = await bcrypt.hash(
@@ -93,7 +135,31 @@ export const registerUser = async (
         BCRYPT_SALT_ROUNDS
     );
 
-    // 7. Create user
+    if (existingUser && pendingRegistration) {
+        await updateInactiveRegistration(
+            existingUser.id,
+            email,
+            phone,
+            passwordHash,
+            firstName,
+            lastName
+        );
+
+        await invalidateRegistrationOtps(
+            existingUser.id
+        );
+
+        return {
+            id: existingUser.id,
+            email,
+            phone,
+            firstName,
+            lastName,
+            verificationRequired: true
+        };
+    }
+
+    // 7. Create an inactive user until the email is verified
     await createUser(
         userId,
         email,
@@ -109,7 +175,8 @@ export const registerUser = async (
         email,
         phone,
         firstName,
-        lastName
+        lastName,
+        verificationRequired: true
     };
 };
 
@@ -143,15 +210,6 @@ export const loginUser = async (
 
     const user = users[0];
 
-    // 4. Check account status
-    if (user.status !== "ACTIVE") {
-        throw new AppError(
-            "User account is not active",
-            403
-        );
-    }
-
-    // 5. Compare password
     const passwordMatches =
         await bcrypt.compare(
             data.password,
@@ -162,6 +220,24 @@ export const loginUser = async (
         throw new AppError(
             "Invalid email or password",
             401
+        );
+    }
+
+    if (
+        user.status === "INACTIVE" &&
+        !Boolean(user.email_verified)
+    ) {
+        return await issueRegistrationOtpForUnverifiedUser(
+            user.id,
+            user.email
+        );
+    }
+
+    // 4. Check account status
+    if (user.status !== "ACTIVE") {
+        throw new AppError(
+            "User account is not active",
+            403
         );
     }
 
@@ -245,6 +321,86 @@ export const getCurrentUser = async (
         createdAt: user.created_at,
         updatedAt: user.updated_at
     };
+};
+
+export const updateCurrentUser = async (
+    userId: string,
+    data: UpdateProfileDto
+) => {
+    // 1. Validate request
+    const validationErrors =
+        validateUpdateProfileRequest(data);
+
+    if (validationErrors.length > 0) {
+        throw new AppError(
+            validationErrors.join(", "),
+            400
+        );
+    }
+
+    // 2. Find user
+    const users =
+        await findUserById(userId);
+
+    if (users.length === 0) {
+        throw new AppError(
+            "User not found",
+            404
+        );
+    }
+
+    const user = users[0];
+
+    // 3. Check account status
+    if (user.status !== "ACTIVE") {
+        throw new AppError(
+            "User account is not active",
+            403
+        );
+    }
+
+    // 4. Apply only editable profile fields
+    const firstName =
+        data.firstName !== undefined
+            ? data.firstName.trim()
+            : user.first_name;
+
+    const lastName =
+        data.lastName !== undefined
+            ? data.lastName.trim()
+            : user.last_name;
+
+    const phone =
+        data.phone !== undefined
+            ? data.phone === null ||
+              data.phone.trim() === ""
+                ? null
+                : normalizeMobile(data.phone)
+            : user.phone;
+
+    try {
+        await updateUserProfile(
+            userId,
+            firstName,
+            lastName,
+            phone
+        );
+    } catch (error) {
+        if (
+            (error as { code?: string }).code ===
+            "ER_DUP_ENTRY"
+        ) {
+            throw new AppError(
+                "Phone is already registered",
+                409
+            );
+        }
+
+        throw error;
+    }
+
+    // 5. Return the refreshed, safe profile
+    return getCurrentUser(userId);
 };
 
 export const refreshAccessToken = async (

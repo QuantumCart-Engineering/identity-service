@@ -4,8 +4,10 @@ import {
     FIND_USER_BY_EMAIL,
     FIND_USER_BY_PHONE,
     CREATE_USER,
+    UPDATE_INACTIVE_REGISTRATION,
     FIND_USER_FOR_LOGIN,
-    FIND_USER_BY_ID
+    FIND_USER_BY_ID,
+    UPDATE_USER_PROFILE
 } from "../queries/user.queries";
 
 import { RowDataPacket, ResultSetHeader } from "mysql2";
@@ -15,7 +17,7 @@ import type { UserRole } from "../utils/jwt";
 interface UserRow extends RowDataPacket {
     id: string;
     email: string;
-    phone: string;
+    phone: string | null;
     first_name: string;
     last_name: string;
     status: "ACTIVE" | "INACTIVE" | "BLOCKED";
@@ -26,14 +28,22 @@ interface UserRow extends RowDataPacket {
     updated_at?: Date;
 }
 
+export interface UserEmailLookupRow extends RowDataPacket {
+    id: string;
+    email: string;
+    phone: string | null;
+    status: "ACTIVE" | "INACTIVE" | "BLOCKED";
+    email_verified: boolean;
+}
+
 interface LoginUserRow extends UserRow {
     password_hash: string;
 }
 
 export const findUserByEmail = async (
     email: string
-): Promise<RowDataPacket[]> => {
-    const [rows] = await pool.execute<RowDataPacket[]>(
+): Promise<UserEmailLookupRow[]> => {
+    const [rows] = await pool.execute<UserEmailLookupRow[]>(
         FIND_USER_BY_EMAIL,
         [email]
     );
@@ -55,7 +65,7 @@ export const findUserByPhone = async (
 export const createUser = async (
     id: string,
     email: string,
-    phone: string,
+    phone: string | null,
     passwordHash: string,
     firstName: string,
     lastName: string
@@ -69,6 +79,49 @@ export const createUser = async (
             passwordHash,
             firstName,
             lastName
+        ]
+    );
+
+    return result;
+};
+
+export const updateInactiveRegistration = async (
+    userId: string,
+    email: string,
+    phone: string | null,
+    passwordHash: string,
+    firstName: string,
+    lastName: string
+): Promise<ResultSetHeader> => {
+    const [result] = await pool.execute<ResultSetHeader>(
+        UPDATE_INACTIVE_REGISTRATION,
+        [
+            phone,
+            passwordHash,
+            firstName,
+            lastName,
+            userId,
+            email
+        ]
+    );
+
+    return result;
+};
+
+export const updateUserProfile = async (
+    userId: string,
+    firstName: string,
+    lastName: string,
+    phone: string | null
+): Promise<ResultSetHeader> => {
+    const [result] = await pool.execute<ResultSetHeader>(
+        UPDATE_USER_PROFILE,
+        [
+            firstName,
+            lastName,
+            phone,
+            phone,
+            userId
         ]
     );
 
