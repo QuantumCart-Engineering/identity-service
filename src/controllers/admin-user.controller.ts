@@ -29,7 +29,7 @@ const getAuthorization = (
 const getUserIdParam = (
     req: Request
 ): string => {
-    const value = getUserIdParam(req);
+    const value = req.params.id;
 
     if (typeof value !== "string" || !value.trim()) {
         throw new AppError("User id is required", 400);
