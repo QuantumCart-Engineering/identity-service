@@ -15,7 +15,13 @@ import {
     UPDATE_CUSTOMER_USER_STATUS
 } from "../queries/admin-user.queries";
 
-import { ResultSetHeader, RowDataPacket } from "mysql2";
+import {
+    PoolConnection,
+    ResultSetHeader,
+    RowDataPacket
+} from "mysql2/promise";
+import { randomUUID } from "crypto";
+import { outboxRepository } from "./outbox.repository";
 
 export interface AdminUserRow extends RowDataPacket {
     id: string;
@@ -148,6 +154,68 @@ export const updateCustomerUserStatus = async (
     );
 
     return result;
+};
+
+export const updateCustomerUserStatusWithOutbox = async (
+    user: AdminUserView,
+    status: AdminUserStatus
+): Promise<void> => {
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        const [result] = await connection.execute<ResultSetHeader>(
+            UPDATE_CUSTOMER_USER_STATUS,
+            [status, user.id]
+        );
+        if (result.affectedRows !== 1) {
+            throw new Error("User status could not be updated");
+        }
+        await outboxRepository.create(connection, {
+            id: randomUUID(),
+            eventType: "UserStatusChanged",
+            aggregateType: "user",
+            aggregateId: user.id,
+            payload: {
+                userId: user.id,
+                recipientEmail: user.email,
+                recipientName: `${user.firstName} ${user.lastName}`.trim(),
+                previousStatus: user.status,
+                status
+            }
+        });
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+};
+
+export const createUserDeletionOutboxEvent = async (
+    user: AdminUserView
+): Promise<void> => {
+    const connection = await pool.getConnection();
+    try {
+        await connection.beginTransaction();
+        await outboxRepository.create(connection, {
+            id: randomUUID(),
+            eventType: "UserDeletionRequested",
+            aggregateType: "user",
+            aggregateId: user.id,
+            payload: {
+                userId: user.id,
+                recipientEmail: user.email,
+                recipientName: `${user.firstName} ${user.lastName}`.trim()
+            }
+        });
+        await connection.commit();
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
 };
 
 export const deleteCustomerUser = async (

@@ -3,18 +3,22 @@ import type { AdminUserDownstreamClient } from "../../../services/admin-user.dow
 
 import {
     deleteCustomerUser,
+    createUserDeletionOutboxEvent,
     findCustomerUserById,
     findCustomerUsers,
     updateCustomerUserProfile,
-    updateCustomerUserStatus
+    updateCustomerUserStatus,
+    updateCustomerUserStatusWithOutbox
 } from "../../../repositories/admin-user.repository";
 
 jest.mock("../../../repositories/admin-user.repository", () => ({
     deleteCustomerUser: jest.fn(),
+    createUserDeletionOutboxEvent: jest.fn(),
     findCustomerUserById: jest.fn(),
     findCustomerUsers: jest.fn(),
     updateCustomerUserProfile: jest.fn(),
-    updateCustomerUserStatus: jest.fn()
+    updateCustomerUserStatus: jest.fn(),
+    updateCustomerUserStatusWithOutbox: jest.fn()
 }));
 
 const mockedDeleteCustomerUser =
@@ -27,6 +31,10 @@ const mockedUpdateCustomerUserProfile =
     updateCustomerUserProfile as jest.Mock;
 const mockedUpdateCustomerUserStatus =
     updateCustomerUserStatus as jest.Mock;
+const mockedUpdateCustomerUserStatusWithOutbox =
+    updateCustomerUserStatusWithOutbox as jest.Mock;
+const mockedCreateUserDeletionOutboxEvent =
+    createUserDeletionOutboxEvent as jest.Mock;
 
 const buildDownstream = (): AdminUserDownstreamClient => ({
     updateCustomerProfile: jest.fn().mockResolvedValue(undefined),
@@ -57,6 +65,10 @@ describe("AdminUserService", () => {
             .mockResolvedValue({ affectedRows: 1 });
         mockedUpdateCustomerUserStatus
             .mockResolvedValue({ affectedRows: 1 });
+        mockedUpdateCustomerUserStatusWithOutbox
+            .mockResolvedValue(undefined);
+        mockedCreateUserDeletionOutboxEvent
+            .mockResolvedValue(undefined);
         mockedDeleteCustomerUser
             .mockResolvedValue({ affectedRows: 1 });
     });
@@ -132,9 +144,9 @@ describe("AdminUserService", () => {
                 "Rao",
                 "9876543210"
             );
-        expect(mockedUpdateCustomerUserStatus)
+        expect(mockedUpdateCustomerUserStatusWithOutbox)
             .toHaveBeenCalledWith(
-                "user-123",
+                expect.objectContaining({ id: "user-123" }),
                 "BLOCKED"
             );
     });
@@ -151,6 +163,10 @@ describe("AdminUserService", () => {
 
         const order: string[] = [];
 
+        mockedCreateUserDeletionOutboxEvent
+            .mockImplementation(async () => {
+                order.push("notification");
+            });
         (downstream.deleteCustomerProfile as jest.Mock)
             .mockImplementation(async () => {
                 order.push("customer");
@@ -176,6 +192,7 @@ describe("AdminUserService", () => {
         );
 
         expect(order).toEqual([
+            "notification",
             "customer",
             "cart",
             "order",

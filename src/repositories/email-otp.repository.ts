@@ -6,6 +6,8 @@ import type {
 
 import pool from "../config/database";
 import type { EmailOtpPurpose } from "../dtos/auth/email-otp.dto";
+import { randomUUID } from "crypto";
+import { outboxRepository } from "./outbox.repository";
 
 export type EmailOtpStatus =
     | "PENDING"
@@ -346,6 +348,28 @@ export const consumeEmailOtp = async (
                 await connection.rollback();
                 return "account_inactive";
             }
+
+            const [userRows] = await connection.execute<
+                Array<RowDataPacket & { first_name: string }>
+            >(
+                "SELECT first_name FROM users WHERE id = ? LIMIT 1",
+                [userId]
+            );
+            if (!userRows[0]) {
+                throw new Error("Verified user profile could not be loaded");
+            }
+
+            await outboxRepository.create(connection, {
+                id: randomUUID(),
+                eventType: "UserEmailVerified",
+                aggregateType: "user",
+                aggregateId: userId,
+                payload: {
+                    userId,
+                    recipientEmail: email,
+                    recipientName: userRows[0].first_name
+                }
+            });
         } else {
             try {
                 await connection.execute<ResultSetHeader>(

@@ -8,10 +8,12 @@ import {
 
 import {
     deleteCustomerUser,
+    createUserDeletionOutboxEvent,
     findCustomerUserById,
     findCustomerUsers,
     updateCustomerUserProfile,
-    updateCustomerUserStatus
+    updateCustomerUserStatus,
+    updateCustomerUserStatusWithOutbox
 } from "../repositories/admin-user.repository";
 
 import {
@@ -139,13 +141,6 @@ export class AdminUserService {
             throw error;
         }
 
-        if (status !== user.status) {
-            await updateCustomerUserStatus(
-                userId,
-                status
-            );
-        }
-
         try {
             if (
                 data.firstName !== undefined ||
@@ -160,6 +155,13 @@ export class AdminUserService {
                         status: toCustomerStatus(status)
                     },
                     authorization
+                );
+            }
+
+            if (status !== user.status) {
+                await updateCustomerUserStatusWithOutbox(
+                    user,
+                    status
                 );
             }
         } catch (error) {
@@ -206,7 +208,9 @@ export class AdminUserService {
             );
         }
 
-        await this.get(userId);
+        const user = await this.get(userId);
+
+        await createUserDeletionOutboxEvent(user);
 
         await this.downstream.deleteCustomerProfile(
             userId,
